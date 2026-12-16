@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TropicGold Admin</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,"Noto Sans Khmer",Arial,sans-serif;background:#f4f7ec;color:#0C2A14}
+header{background:#0C4A1F;color:#FFF8D6;padding:12px 14px;display:flex;align-items:center;gap:10px}header b{color:#FFD21F;font-size:1.1rem}.sp{flex:1}
+header button{background:#ffffff22;border:0;color:#fff;border-radius:8px;padding:7px 11px;cursor:pointer}
+main{max-width:900px;margin:0 auto;padding:14px 12px 60px}.card{background:#fff;border-radius:14px;padding:14px;margin-bottom:10px;box-shadow:0 1px 4px #0001}
+.tabs{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}.tabs button{border:0;border-radius:20px;padding:8px 16px;background:#fff;font-weight:700;cursor:pointer}.tabs button.on{background:#0C4A1F;color:#FFD21F}
+input,select{padding:9px 11px;border:1.5px solid #cfd8c0;border-radius:9px;font-size:.9rem;font-family:inherit;max-width:100%}label{font-size:.75rem;font-weight:700;display:block;margin:8px 0 3px}
+.btn{border:0;border-radius:10px;padding:9px 16px;background:#FFD21F;color:#0C2A14;font-weight:800;cursor:pointer}.btn.g{background:#2e7d32;color:#fff}.btn.r{background:#c62828;color:#fff}.btn.s{background:#e3e8d8}.btn.sm{padding:6px 11px;font-size:.78rem}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.st{display:inline-block;border-radius:6px;padding:3px 10px;font-size:.75rem;font-weight:800;color:#fff}
+.new{background:#1565c0}.confirmed{background:#f9a825;color:#000}.delivering{background:#6a1b9a}.done{background:#607d8b}.cancelled{background:#c62828}
+.err{background:#ffebee;color:#c62828;padding:8px;border-radius:8px;margin:8px 0}.ok{background:#e8f5e9;color:#2e7d32;padding:8px;border-radius:8px;margin:8px 0}.muted{color:#6b7a63;font-size:.82rem}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:10px}.kpi{background:#fff;border-radius:12px;padding:12px}.kpi b{display:block;font-size:1.3rem}
+table{width:100%;border-collapse:collapse;font-size:.85rem}td,th{padding:6px;border-bottom:1px solid #e6eadc;text-align:left}
+</style></head><body>
+<header><b>🍍 TropicGold Admin</b><span class="sp"></span><span id="who" class="muted" style="color:#cfe"></span><button id="out" style="display:none" onclick="tgOut()">Sign out</button></header>
+<main id="app"></main>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import { getFirestore, collection, doc, getDoc, getDocs, setDoc, updateDoc, onSnapshot, query, where, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+const app=initializeApp({apiKey:"AIzaSyAmATKmyTWQqqyNDqxbzN4CdTKAyzG1Dq4",authDomain:"c2epe-school-share-and-post.firebaseapp.com",projectId:"c2epe-school-share-and-post",appId:"1:109849107156:web:0b67b05f3511d2f0893941"});
+const db=getFirestore(app),auth=getAuth(app);
+const $=s=>document.querySelector(s);
+const esc=v=>String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const S={user:null,admin:false,tab:"orders",orders:[],cfg:{price:0,currency:"$",open:true},unsub:null,msg:""};
+const tsd=v=>v&&v.toDate?v.toDate():new Date(v||Date.now());
+const money=n=>S.cfg.currency==="៛"?Math.round(n).toLocaleString("en-US")+" ៛":S.cfg.currency+(Math.round(n*100)/100).toFixed(2);
+const ST={new:"New · ថ្មី",confirmed:"Confirmed · បានបញ្ជាក់",delivering:"Delivering · កំពុងដឹក",done:"Done · ចប់",cancelled:"Cancelled · បោះបង់"};
+window.tgOut=()=>signOut(auth);
+function login(){
+  $("#out").style.display="none";$("#who").textContent="";
+  $("#app").innerHTML=`<div class="card" style="max-width:360px;margin:30px auto"><h3>🍍 Admin sign in</h3><label>Email</label><input id="em" type="email" style="width:100%" autocomplete="username"><label>Password</label><input id="pw" type="password" style="width:100%" autocomplete="current-password"><div style="margin-top:12px"><button class="btn" id="go">Sign in</button></div><div id="le"></div></div>`;
+  $("#go").onclick=async()=>{try{await signInWithEmailAndPassword(auth,$("#em").value.trim(),$("#pw").value)}catch(e){$("#le").innerHTML='<div class="err">Email or password is incorrect.</div>'}};
+}
+onAuthStateChanged(auth,async u=>{
+  if(S.unsub){S.unsub();S.unsub=null}S.user=u;S.admin=false;
+  if(!u){login();return}
+  try{const r=await getDoc(doc(db,"tgAdmins",u.uid));S.admin=r.exists()}catch(e){}
+  $("#who").textContent=u.email||"";$("#out").style.display="";
+  if(!S.admin){$("#app").innerHTML='<div class="card"><h3>No access</h3><p>This account is not a TropicGold admin. Ask the owner to add it.</p></div>';return}
+  try{const c=await getDoc(doc(db,"tgSettings","main"));if(c.exists())S.cfg=Object.assign(S.cfg,c.data())}catch(e){}
+  S.unsub=onSnapshot(query(collection(db,"tgOrders"),where("status","in",["new","confirmed","delivering"])),sn=>{
+    S.orders=sn.docs.map(d=>Object.assign({id:d.id},d.data())).sort((a,b)=>tsd(a.createdAt)-tsd(b.createdAt));if(S.tab==="orders")render();
+  },()=>{S.msg='<div class="err">Cannot read orders. Publish the TropicGold rules first.</div>';render()});
+  render();
+});
+function render(){
+  if(!S.admin)return;
+  const t=[["orders","📋 Open orders"],["history","🧾 Done / history"],["settings","⚙️ Price &amp; open"]];
+  $("#app").innerHTML=`<div class="tabs">${t.map(x=>`<button class="${S.tab===x[0]?"on":""}" onclick="tgTab('${x[0]}')">${x[1]}</button>`).join("")}</div>${S.msg}`+({orders:vOrders,history:vHist,settings:vSet}[S.tab])();
+  if(S.tab==="history")loadHist();
+}
+window.tgTab=t=>{S.tab=t;S.msg="";render()};
+function contact(p){const x=String(p||"").trim();if(/^@/.test(x))return `<a href="https://t.me/${esc(x.slice(1))}" target="_blank">${esc(x)}</a>`;if(/^[+0-9 ]{6,}$/.test(x))return `<a href="tel:${esc(x.replace(/\s/g,""))}">${esc(x)}</a>`;return esc(x)}
+function vOrders(){
+  const bt=S.orders.reduce((a,o)=>a+(o.bottles||0),0);
+  const NEXT={new:["confirmed","Confirm"],confirmed:["delivering","Out for delivery"],delivering:["done","Delivered &amp; paid"]};
+  return `<div class="kpis"><div class="kpi">Open orders<b>${S.orders.length}</b></div><div class="kpi">Bottles to prepare<b>${bt}</b></div></div>`+
+  (S.orders.length?S.orders.map(o=>`<div class="card"><div class="row"><b>${esc(o.orderNo)}</b><span class="st ${esc(o.status)}">${ST[o.status]}</span><span class="muted">${tsd(o.createdAt).toLocaleString()}</span></div>
+  <div style="margin:6px 0"><b>${esc(o.name)}</b> · ${contact(o.phone)}</div>
+  <div>${(o.packs||[]).map(p=>esc(p.qty)+" × pack of "+esc(p.n)).join(", ")} = <b>${esc(o.bottles)} bottles</b>${o.total?` · ${money(o.total)}`:""}</div>
+  <div class="row" style="margin-top:8px"><button class="btn g sm" onclick="tgSet('${esc(o.id)}','${NEXT[o.status][0]}')">${NEXT[o.status][1]}</button><button class="btn r sm" onclick="tgSet('${esc(o.id)}','cancelled')">Cancel</button></div></div>`).join(""):`<div class="card muted">No open orders. · មិនមានកម្មង់ថ្មីទេ</div>`);
+}
+window.tgSet=async(id,st)=>{if(st==="cancelled"&&!confirm("Cancel this order?"))return;try{await updateDoc(doc(db,"tgOrders",id),st==="done"?{status:st,paid:true,updatedAt:serverTimestamp()}:{status:st,updatedAt:serverTimestamp()})}catch(e){alert("Could not update. Check the TropicGold rules.")}};
+function vHist(){return `<div class="card"><div class="row"><b>Completed &amp; cancelled</b><select onchange="tgDays=Number(this.value);render()"><option value="7">Last 7 days</option><option value="30">Last 30 days</option></select></div><div id="hist" class="muted">Loading…</div></div>`}
+window.tgDays=7;
+async function loadHist(){
+  const from=new Date();from.setHours(0,0,0,0);from.setDate(from.getDate()-(window.tgDays-1));
+  try{
+    const rows=(await getDocs(query(collection(db,"tgOrders"),where("createdAt",">=",from)))).docs.map(d=>d.data()).filter(o=>o.status==="done"||o.status==="cancelled");
+    const done=rows.filter(o=>o.status==="done");const bt=done.reduce((a,o)=>a+(o.bottles||0),0),rev=done.reduce((a,o)=>a+(Number(o.total)||0),0);
+    $("#hist").innerHTML=`<div class="kpis"><div class="kpi">Delivered orders<b>${done.length}</b></div><div class="kpi">Bottles sold<b>${bt}</b></div><div class="kpi">Sales<b>${rev?money(rev):"—"}</b></div><div class="kpi">Cancelled<b>${rows.length-done.length}</b></div></div>
+    <table><tr><th>No.</th><th>Customer</th><th>Bottles</th><th>Status</th></tr>${rows.sort((a,b)=>tsd(b.createdAt)-tsd(a.createdAt)).map(o=>`<tr><td>${esc(o.orderNo)}</td><td>${esc(o.name)}</td><td>${esc(o.bottles)}</td><td><span class="st ${esc(o.status)}">${ST[o.status]}</span></td></tr>`).join("")}</table>`;
+  }catch(e){$("#hist").innerHTML='<div class="err">Cannot read orders.</div>'}
+}
+function vSet(){
+  return `<div class="card"><h3>⚙️ Website settings · ការកំណត់គេហទំព័រ</h3>
+  <p class="muted">Saving here also turns ON order saving for the website. Leave the price empty (0) until you announce it.</p>
+  <label>Price per bottle · តម្លៃមួយដប</label><div class="row"><input id="pp" type="number" min="0" step="any" value="${S.cfg.price||0}" style="width:120px"><select id="pc"><option value="$" ${S.cfg.currency==="$"?"selected":""}>Dollar ($)</option><option value="៛" ${S.cfg.currency==="៛"?"selected":""}>Riel (៛)</option></select></div>
+  <label><input type="checkbox" id="po" ${S.cfg.open===false?"":"checked"}> Accepting orders now · កំពុងទទួលកម្ម៉ង់</label>
+  <div style="margin-top:10px"><button class="btn" onclick="tgSave()">Save</button></div></div>`;
+}
+window.tgSave=async()=>{
+  const price=Number($("#pp").value)||0;if(price<0){alert("Invalid price");return}
+  try{S.cfg={price,currency:$("#pc").value,open:$("#po").checked};await setDoc(doc(db,"tgSettings","main"),S.cfg,{merge:true});S.msg='<div class="ok">Saved. The website uses these settings now.</div>';render()}
+  catch(e){alert("Could not save. Check the TropicGold rules.")}
+};
+</script></body></html>
