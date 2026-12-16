@@ -32,6 +32,7 @@ window.tgOut=()=>signOut(auth);
 function login(){
   $("#out").style.display="none";$("#who").textContent="";
   $("#app").innerHTML=`<div class="card" style="max-width:360px;margin:30px auto"><h3>🍍 Admin sign in</h3><label>Email</label><input id="em" type="email" style="width:100%" autocomplete="username"><label>Password</label><input id="pw" type="password" style="width:100%" autocomplete="current-password"><div style="margin-top:12px"><button class="btn" id="go">Sign in</button></div><div id="le"></div></div>`;
+  $("#app").onkeydown=e=>{if(e.key==="Enter"&&$("#go")){e.preventDefault();$("#go").click()}};
   $("#go").onclick=async()=>{try{await signInWithEmailAndPassword(auth,$("#em").value.trim(),$("#pw").value)}catch(e){$("#le").innerHTML='<div class="err">Email or password is incorrect.</div>'}};
 }
 onAuthStateChanged(auth,async u=>{
